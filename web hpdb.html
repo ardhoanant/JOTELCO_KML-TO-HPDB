@@ -1,0 +1,746 @@
+<!DOCTYPE html>
+<html lang="id">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+  <title>KML to HPDB Excel Converter</title>
+  <script src="https://cdn.jsdelivr.net/npm/xlsx-js-style@1.2.0/dist/xlsx.bundle.js"></script>
+  <script>
+    if (typeof XLSX === 'undefined') {
+      document.write('<script src="https://unpkg.com/xlsx-js-style@1.2.0/dist/xlsx.bundle.js"><\/script>');
+    }
+  </script>
+  <style>
+    :root {
+      --bg: #f4f6f9;
+      --card: #ffffff;
+      --primary: #0f766e;
+      --primary-hover: #115e59;
+      --border: #d1d5db;
+      --text: #1f2937;
+      --muted: #6b7280;
+    }
+    * { box-sizing: border-box; font-family: 'Segoe UI', system-ui, sans-serif; }
+    body { margin: 0; background: var(--bg); color: var(--text); padding: 24px; }
+    .container { max-width: 1380px; margin: 0 auto; }
+    .header { display: flex; justify-content: space-between; align-items: center; margin-bottom: 20px; flex-wrap: wrap; gap: 12px; }
+    .header h1 { margin: 0; font-size: 1.5rem; color: #0f172a; }
+    .header p { margin: 4px 0 0; color: var(--muted); font-size: 0.9rem; }
+    .grid { display: grid; grid-template-columns: 360px 1fr; gap: 20px; align-items: start; }
+    @media (max-width: 960px) { .grid { grid-template-columns: 1fr; } }
+    .card { background: var(--card); border: 1px solid var(--border); border-radius: 10px; padding: 18px; box-shadow: 0 1px 3px rgba(0,0,0,0.05); }
+    .card h2 { margin: 0 0 14px; font-size: 1.05rem; border-bottom: 1px solid #e5e7eb; padding-bottom: 8px; }
+    .dropzone {
+      border: 2px dashed #0d9488; background: #f0fdfa; border-radius: 8px;
+      padding: 20px; text-align: center; cursor: pointer; transition: 0.2s; margin-bottom: 14px;
+    }
+    .dropzone:hover, .dropzone.dragover { background: #ccfbf1; }
+    .dropzone input { display: none; }
+    .form-group { margin-bottom: 10px; }
+    .form-group label { display: block; font-size: 0.78rem; font-weight: 600; margin-bottom: 3px; color: #374151; }
+    .form-group input {
+      width: 100%; padding: 7px 10px; border: 1px solid var(--border); border-radius: 6px; font-size: 0.85rem;
+    }
+    .row-2 { display: grid; grid-template-columns: 1fr 1fr; gap: 8px; }
+    .row-3 { display: grid; grid-template-columns: 1fr 1fr 1fr; gap: 8px; }
+    .btn {
+      width: 100%; padding: 10px 14px; border: none; border-radius: 6px; font-weight: 600;
+      cursor: pointer; font-size: 0.9rem; transition: 0.2s;
+    }
+    .btn-primary { background: var(--primary); color: #fff; margin-top: 8px; }
+    .btn-primary:hover:not(:disabled) { background: var(--primary-hover); }
+    .btn-primary:disabled { background: #9ca3af; cursor: not-allowed; }
+    .stats { display: grid; grid-template-columns: repeat(4, 1fr); gap: 12px; margin-bottom: 16px; }
+    .stat-box { background: #f8fafc; border: 1px solid #e2e8f0; border-radius: 8px; padding: 12px; }
+    .stat-box .label { font-size: 0.75rem; color: var(--muted); }
+    .stat-box .val { font-size: 1.25rem; font-weight: 700; color: #0f172a; margin-top: 2px; }
+    .tabs { display: flex; gap: 8px; margin-bottom: 12px; }
+    .tab { padding: 6px 12px; border-radius: 6px; border: 1px solid var(--border); background: #fff; cursor: pointer; font-size: 0.85rem; }
+    .tab.active { background: var(--primary); color: #fff; border-color: var(--primary); }
+    .table-wrap { overflow-x: auto; max-height: 540px; border: 1px solid var(--border); border-radius: 6px; }
+    table { width: 100%; border-collapse: collapse; font-size: 0.78rem; white-space: nowrap; }
+    th, td { border: 1px solid #e5e7eb; padding: 6px 8px; text-align: center; }
+    th { background: #009900; color: #fff; position: sticky; top: 0; z-index: 2; }
+    tr.fat-first td { background: #D9E1F2; }
+    .badge { display: inline-block; padding: 2px 6px; border-radius: 4px; font-size: 0.72rem; font-weight: 600; background: #dcfce7; color: #166534; }
+    .alert { padding: 10px 12px; border-radius: 6px; font-size: 0.82rem; margin-bottom: 12px; background: #fef3c7; color: #92400e; border: 1px solid #fde68a; }
+    .error-box { padding: 10px 12px; border-radius: 6px; font-size: 0.82rem; margin-bottom: 12px; background: #fee2e2; color: #991b1b; border: 1px solid #fecaca; display: none; }
+  </style>
+</head>
+<body>
+<div class="container">
+  <div class="header">
+    <div>
+      <h1>KML to HPDB Excel Converter</h1>
+      <p>Konversi otomatis desain FTTH Google Earth (.kml) ke format standar Homepass Database (.xlsx)</p>
+    </div>
+  </div>
+
+  <div id="libError" class="error-box">
+    <strong>Perhatian:</strong> Library Excel (XLSX) gagal dimuat. Pastikan perangkat terhubung ke internet lalu muat ulang halaman ini.
+  </div>
+
+  <div class="grid">
+    <div class="card">
+      <h2>1. Upload KML & Parameter</h2>
+      <div class="dropzone" id="dropzone">
+        <strong>Klik atau seret file .KML ke sini</strong>
+        <div id="fileName" style="font-size:0.8rem; color:#0f766e; margin-top:6px;">Belum ada file dipilih</div>
+        <input type="file" id="kmlInput" accept=".kml,.xml" />
+      </div>
+
+      <div class="row-2">
+        <div class="form-group">
+          <label>Region / Province</label>
+          <input type="text" id="region" value="LAMPUNG" />
+        </div>
+        <div class="form-group">
+          <label>OLT / Feeder Line</label>
+          <input type="text" id="oltCode" value="LPG.100.0602" />
+        </div>
+      </div>
+
+      <div class="row-2">
+        <div class="form-group">
+          <label>Regency / City</label>
+          <input type="text" id="regency" value="Lampung Timur" />
+        </div>
+        <div class="form-group">
+          <label>District</label>
+          <input type="text" id="district" value="Kabupaten Lampung Timur" />
+        </div>
+      </div>
+
+      <div class="row-2">
+        <div class="form-group">
+          <label>Subdistrict</label>
+          <input type="text" id="subdistrict" value="Kec. Batanghari" />
+        </div>
+        <div class="form-group">
+          <label>Postal Code</label>
+          <input type="text" id="postalCode" value="34382" />
+        </div>
+      </div>
+
+      <div class="form-group">
+        <label>FAT Address Default</label>
+        <input type="text" id="fatAddress" value="Selo Rejo Kec. Batanghari Kabupaten Lampung Timur, Lampung 34382" />
+      </div>
+
+      <div class="row-2">
+        <div class="form-group">
+          <label>Address Prefix</label>
+          <input type="text" id="addrPrefix" value="JLN." />
+        </div>
+        <div class="form-group">
+          <label>Street Name</label>
+          <input type="text" id="streetName" value="Jl. SELOREJO" />
+        </div>
+      </div>
+
+      <div class="row-3">
+        <div class="form-group">
+          <label>Max Core / Tube</label>
+          <input type="number" id="maxCorePerTube" value="10" min="1" max="24" />
+        </div>
+        <div class="form-group">
+          <label>--</label>
+          <input type="number" id="coresPerFat" value="1" min="1" max="12" />
+        </div>
+        <div class="form-group">
+          <label>Filter Pole FAT</label>
+          <input type="text" id="poleFilter" value="7-3" />
+        </div>
+      </div>
+
+      <button type="button" class="btn btn-primary" id="btnExport" disabled>Download hpdb.xlsx</button>
+    </div>
+
+    <div class="card">
+      <h2>2. Hasil Analisis & Pratinjau Data HPDB</h2>
+      <div class="stats">
+        <div class="stat-box"><div class="label">FDT ID</div><div class="val" id="statFdt">-</div></div>
+        <div class="stat-box"><div class="label">Total FAT</div><div class="val" id="statFat">0</div></div>
+        <div class="stat-box"><div class="label">Total Homepass (Cover)</div><div class="val" id="statHp">0</div></div>
+        <div class="stat-box"><div class="label">HP Uncover (Diabaikan)</div><div class="val" id="statUncover">0</div></div>
+      </div>
+
+      <div id="infoBox" class="alert" style="display:none;"></div>
+
+      <div class="tabs">
+        <button type="button" class="tab active" data-tab="hp">Tabel Homepass (56 Kolom)</button>
+        <button type="button" class="tab" data-tab="fat">Ringkasan FAT & Pole 7-3</button>
+      </div>
+
+      <div class="table-wrap" id="tabHp">
+        <table id="previewTable">
+          <thead>
+            <tr>
+              <th>Tray</th><th>FDT Port</th><th>Line</th><th>Capacity</th><th>Tube</th><th>Core</th>
+              <th>FAT ID</th><th>FAT Port</th><th>Pole ID (7-3)</th><th>Pole Lat (FAT)</th><th>Pole Lon (FAT)</th>
+              <th>Homepass Number</th><th>HP Lat</th><th>HP Lon</th><th>Block (Edit)</th><th>Street</th>
+            </tr>
+          </thead>
+          <tbody>
+            <tr><td colspan="16" style="padding:30px; color:#6b7280;">Silakan upload file <b>selorejo.kml</b> untuk memulai konversi.</td></tr>
+          </tbody>
+        </table>
+      </div>
+
+      <div class="table-wrap" id="tabFat" style="display:none;">
+        <table id="fatTable">
+          <thead>
+            <tr>
+              <th>FDT Port</th><th>Line</th><th>Capacity</th><th>FAT ID</th><th>Tube</th><th>Core</th>
+              <th>Pole ID (7-3)</th><th>Koordinat FAT (Pole Lat/Lon)</th><th>Jumlah HP</th>
+            </tr>
+          </thead>
+          <tbody></tbody>
+        </table>
+      </div>
+    </div>
+  </div>
+</div>
+
+<script>
+  window.addEventListener('DOMContentLoaded', () => {
+    if (typeof XLSX === 'undefined') {
+      document.getElementById('libError').style.display = 'block';
+    }
+  });
+
+  let parsedData = {
+    clusterName: '',
+    fdtId: '',
+    fdtType: '48C',
+    fdtLat: '',
+    fdtLon: '',
+    fats: [],
+    rows: [],
+    hpCount: 0,
+    uncoverCount: 0
+  };
+
+  const dropzone = document.getElementById('dropzone');
+  const kmlInput = document.getElementById('kmlInput');
+  const btnExport = document.getElementById('btnExport');
+
+  dropzone.addEventListener('click', () => kmlInput.click());
+  dropzone.addEventListener('dragover', e => { e.preventDefault(); dropzone.classList.add('dragover'); });
+  dropzone.addEventListener('dragleave', () => dropzone.classList.remove('dragover'));
+  dropzone.addEventListener('drop', e => {
+    e.preventDefault();
+    dropzone.classList.remove('dragover');
+    if (e.dataTransfer.files.length) handleFile(e.dataTransfer.files[0]);
+  });
+  kmlInput.addEventListener('change', e => {
+    if (e.target.files.length) handleFile(e.target.files[0]);
+  });
+
+  ['region','oltCode','regency','district','subdistrict','postalCode','fatAddress','addrPrefix','streetName','maxCorePerTube','coresPerFat','poleFilter']
+    .forEach(id => document.getElementById(id).addEventListener('input', () => {
+      if (rawKmlText) processKML(rawKmlText);
+    }));
+
+  document.querySelectorAll('.tab').forEach(btn => {
+    btn.addEventListener('click', () => {
+      document.querySelectorAll('.tab').forEach(b => b.classList.remove('active'));
+      btn.classList.add('active');
+      document.getElementById('tabHp').style.display = btn.dataset.tab === 'hp' ? 'block' : 'none';
+      document.getElementById('tabFat').style.display = btn.dataset.tab === 'fat' ? 'block' : 'none';
+    });
+  });
+
+  let rawKmlText = '';
+  function handleFile(file) {
+    document.getElementById('fileName').textContent = `File aktif: ${file.name}`;
+    const reader = new FileReader();
+    reader.onload = e => {
+      rawKmlText = e.target.result;
+      processKML(rawKmlText);
+    };
+    reader.readAsText(file);
+  }
+
+  function parseCoords(coordStr) {
+    if (!coordStr) return null;
+    const parts = coordStr.trim().split(/\s+/)[0].split(',');
+    return { lon: parseFloat(parts[0]), lat: parseFloat(parts[1]) };
+  }
+
+  function haversineMeters(lat1, lon1, lat2, lon2) {
+    const R = 6371000;
+    const toRad = d => d * Math.PI / 180;
+    const dLat = toRad(lat2 - lat1);
+    const dLon = toRad(lon2 - lon1);
+    const a = Math.sin(dLat/2)**2 + Math.cos(toRad(lat1)) * Math.cos(toRad(lat2)) * Math.sin(dLon/2)**2;
+    return R * 2 * Math.atan2(Math.sqrt(a), Math.sqrt(1 - a));
+  }
+
+  function getDirectChildrenByTag(parent, tagName) {
+    return Array.from(parent.children).filter(el => el.tagName === tagName);
+  }
+
+  function getChildText(parent, tagName) {
+    const el = getDirectChildrenByTag(parent, tagName)[0];
+    return el ? el.textContent.trim() : '';
+  }
+
+  function findFoldersRecursive(parent, predicate) {
+    let result = [];
+    getDirectChildrenByTag(parent, 'Folder').forEach(f => {
+      const name = getChildText(f, 'name');
+      if (predicate(name, f)) result.push(f);
+      result = result.concat(findFoldersRecursive(f, predicate));
+    });
+    return result;
+  }
+
+  function extractCapacityFromLine(lineFolder) {
+    const distFolders = findFoldersRecursive(lineFolder, n => n.toUpperCase().includes('DISTRIBUTION'));
+    for (const df of distFolders) {
+      for (const pm of getDirectChildrenByTag(df, 'Placemark')) {
+        const text = `${getChildText(pm, 'name')} ${getChildText(pm, 'description')}`;
+        const m = text.match(/\b(24C\/2T|36C\/3T|48C\/4T)\b/i);
+        if (m) return m[1].toUpperCase();
+      }
+    }
+    return null;
+  }
+
+  function processKML(xmlText) {
+    const parser = new DOMParser();
+    const doc = parser.parseFromString(xmlText, 'text/xml');
+    const docEl = doc.querySelector('Document');
+    if (!docEl) return alert('Format KML tidak valid.');
+
+    const rawDocName = getChildText(docEl, 'name');
+    const clusterName = rawDocName.includes('-') ? rawDocName.split('-').slice(1).join('-').trim() : rawDocName;
+
+    let fdtId = '', fdtType = '48C', fdtLat = 0, fdtLon = 0;
+    const fdtFolders = findFoldersRecursive(docEl, n => n.toUpperCase() === 'FDT');
+    if (fdtFolders.length > 0) {
+      const pm = getDirectChildrenByTag(fdtFolders[0], 'Placemark')[0];
+      if (pm) {
+        fdtId = getChildText(pm, 'name');
+        const desc = getChildText(pm, 'description');
+        const m = desc.match(/(\d+\s*C)/i);
+        if (m) fdtType = m[1].replace(/\s+/g, '');
+        const pt = parseCoords(pm.querySelector('Point > coordinates')?.textContent);
+        if (pt) { fdtLat = pt.lat; fdtLon = pt.lon; }
+      }
+    }
+
+    const poleFilter = document.getElementById('poleFilter').value.trim().toUpperCase();
+    const poles = [];
+    findFoldersRecursive(docEl, n => n.toUpperCase().includes('POLE') && (!poleFilter || n.toUpperCase().includes(poleFilter)))
+      .forEach(folder => {
+        getDirectChildrenByTag(folder, 'Placemark').forEach(pm => {
+          const pt = parseCoords(pm.querySelector('Point > coordinates')?.textContent);
+          if (pt) {
+            poles.push({
+              id: getChildText(pm, 'name'),
+              type: getChildText(folder, 'name'),
+              lat: pt.lat,
+              lon: pt.lon
+            });
+          }
+        });
+      });
+
+    let uncoverCount = 0;
+    findFoldersRecursive(docEl, n => n.toUpperCase() === 'HP UNCOVER').forEach(uf => {
+      uncoverCount += getDirectChildrenByTag(uf, 'Placemark').length;
+    });
+
+    const lineFolders = findFoldersRecursive(docEl, n => /^LINE\s+/i.test(n));
+    const allFats = [];
+    const allRows = [];
+    let totalHp = 0;
+
+    const cfg = {
+      region: document.getElementById('region').value.trim(),
+      oltCode: document.getElementById('oltCode').value.trim(),
+      regency: document.getElementById('regency').value.trim(),
+      district: document.getElementById('district').value.trim(),
+      subdistrict: document.getElementById('subdistrict').value.trim(),
+      postalCode: Number(document.getElementById('postalCode').value) || 34382,
+      fatAddress: document.getElementById('fatAddress').value.trim(),
+      addrPrefix: document.getElementById('addrPrefix').value.trim(),
+      streetName: document.getElementById('streetName').value.trim(),
+      maxCorePerTube: parseInt(document.getElementById('maxCorePerTube').value, 10) || 10,
+      coresPerFat: parseInt(document.getElementById('coresPerFat').value, 10) || 2
+    };
+
+    let globalFdtPort = 0;
+    let globalCoreIdx = 0;
+
+    lineFolders.forEach(lFolder => {
+      const rawLineName = getChildText(lFolder, 'name');
+      const lineTitle = rawLineName.replace(/^LINE\s+/i, 'Line ');
+      const capVal = extractCapacityFromLine(lFolder);
+      const subFolders = getDirectChildrenByTag(lFolder, 'Folder');
+
+      const fatFolder = subFolders.find(f => getChildText(f, 'name').toUpperCase() === 'FAT');
+      const hpCoverFolder = subFolders.find(f => getChildText(f, 'name').toUpperCase() === 'HP COVER');
+      if (!fatFolder || !hpCoverFolder) return;
+
+      const fatPlacemarks = getDirectChildrenByTag(fatFolder, 'Placemark');
+      const hpSubFolders = getDirectChildrenByTag(hpCoverFolder, 'Folder');
+
+      fatPlacemarks.forEach((fatPm, fatIdx) => {
+        globalFdtPort += 1;
+        const fdtPort = globalFdtPort;
+        const fdtTray = 1;
+
+        const fatId = getChildText(fatPm, 'name');
+        const shortCode = fatId.split('.').pop();
+        const fatPt = parseCoords(fatPm.querySelector('Point > coordinates')?.textContent);
+        const fatLat = fatPt ? fatPt.lat : 0;
+        const fatLon = fatPt ? fatPt.lon : 0;
+
+        let nearestPole = { id: '', type: '', lat: 0, lon: 0 };
+        let minDist = Infinity;
+        if (fatPt) {
+          poles.forEach(p => {
+            const d = haversineMeters(fatLat, fatLon, p.lat, p.lon);
+            if (d < minDist) { minDist = d; nearestPole = p; }
+          });
+        }
+
+        const targetHpFolder = hpSubFolders.find(hf => {
+          const hfn = getChildText(hf, 'name').trim();
+          return hfn === shortCode || hfn === fatId;
+        });
+
+        const hpPlacemarks = targetHpFolder ? getDirectChildrenByTag(targetHpFolder, 'Placemark') : [];
+        totalHp += hpPlacemarks.length;
+
+        const c1 = globalCoreIdx + 1;
+        const c2 = globalCoreIdx + cfg.coresPerFat;
+        const tube1 = Math.floor((c1 - 1) / cfg.maxCorePerTube) + 1;
+        const core1 = ((c1 - 1) % cfg.maxCorePerTube) + 1;
+        const tube2 = Math.floor((c2 - 1) / cfg.maxCorePerTube) + 1;
+        const core2 = ((c2 - 1) % cfg.maxCorePerTube) + 1;
+        globalCoreIdx += cfg.coresPerFat;
+
+        allFats.push({
+          fdtPort,
+          line: lineTitle,
+          capacity: capVal || '-',
+          fatId,
+          tube: tube1,
+          coreRange: `${core1} - ${core2}`,
+          poleId: nearestPole.id,
+          fatLat: fatLat,
+          fatLon: fatLon,
+          hpCount: hpPlacemarks.length
+        });
+
+        hpPlacemarks.forEach((hpPm, hpIdx) => {
+          let hpName = getChildText(hpPm, 'name').replace(/^\?/, '');
+          const hpPt = parseCoords(hpPm.querySelector('Point > coordinates')?.textContent);
+          const fatPort = hpIdx + 1;
+
+          allRows.push({
+            isFatFirst: hpIdx === 0,
+            fdtTray: hpIdx === 0 ? fdtTray : '',
+            fdtPort: hpIdx === 0 ? fdtPort : '',
+            line: hpIdx === 0 ? lineTitle : '',
+            capacity: hpIdx === 0 ? (capVal || '') : '',
+            tubeColour: hpIdx === 0 ? tube1 : (hpIdx === 1 ? tube2 : ''),
+            coreNumber: hpIdx === 0 ? core1 : (hpIdx === 1 ? core2 : ''),
+            fatId: fatId,
+            fatPort: fatPort,
+            poleId: nearestPole.id,
+            poleLat: fatLat,
+            poleLon: fatLon,
+            fatAddress: cfg.fatAddress,
+            province: cfg.region,
+            regency_city: cfg.regency,
+            district: cfg.district,
+            subdistrict: cfg.subdistrict,
+            postalcode: cfg.postalCode,
+            Roll_Out_ID: '',
+            acquisition_class: '',
+            acquisition_tier: '',
+            competition: 'FTTH',
+            project_id: '',
+            Area: cfg.region,
+            Complex_name: '',
+            Clustername: clusterName,
+            Commercial_name: clusterName,
+            Rw: '',
+            Rt: '',
+            address_prefix: cfg.addrPrefix,
+            street: cfg.streetName,
+            address_suffix: '',
+            sub_address_prefix: '',
+            sub_address: '',
+            sub_address_suffix: '',
+            block: '',
+            homepassNumber: hpName,
+            dwelling_type: 'SDU',
+            building_type: '',
+            building_property_name: '',
+            building_property_location: '',
+            floor: '',
+            unit: '',
+            homepass_source: '',
+            oltcode: cfg.oltCode,
+            fdtcode: fdtId,
+            fatcode: fatId,
+            RFSDate: '',
+            latitude: hpPt ? hpPt.lat : 0,
+            longitude: hpPt ? hpPt.lon : 0,
+            residential_service_ready: 'T',
+            sme_service_ready: 'F',
+            enterprise_service_ready: 'F',
+            installation: 'AE',
+            availability: 'T',
+            network_presence: 31,
+            wallplate_installation: 'F'
+          });
+        });
+      });
+    });
+
+    parsedData = { clusterName, fdtId, fdtType, fdtLat, fdtLon, fats: allFats, rows: allRows, hpCount: totalHp, uncoverCount };
+    renderUI();
+  }
+
+  function renderUI() {
+    document.getElementById('statFdt').textContent = parsedData.fdtId || '-';
+    document.getElementById('statFat').textContent = parsedData.fats.length;
+    document.getElementById('statHp').textContent = parsedData.hpCount;
+    document.getElementById('statUncover').textContent = parsedData.uncoverCount;
+
+    const infoBox = document.getElementById('infoBox');
+    infoBox.style.display = 'block';
+    infoBox.innerHTML = `<strong>Cluster Terdeteksi:</strong> ${parsedData.clusterName} | <strong>Koordinat FDT:</strong> ${parsedData.fdtLat.toFixed(6)}°, ${parsedData.fdtLon.toFixed(6)}° (${parsedData.fdtType})`;
+
+    const fatTbody = document.querySelector('#fatTable tbody');
+    fatTbody.innerHTML = parsedData.fats.map(f => `
+      <tr>
+        <td><strong>${f.fdtPort}</strong></td>
+        <td>${f.line}</td>
+        <td><span class="badge">${f.capacity}</span></td>
+        <td><strong>${f.fatId}</strong></td>
+        <td>${f.tube}</td>
+        <td>${f.coreRange}</td>
+        <td>${f.poleId}</td>
+        <td>${f.fatLat.toFixed(6)}, ${f.fatLon.toFixed(6)}</td>
+        <td><strong>${f.hpCount} HP</strong></td>
+      </tr>
+    `).join('');
+
+    const hpTbody = document.querySelector('#previewTable tbody');
+    hpTbody.innerHTML = parsedData.rows.map((r, idx) => `
+      <tr class="${r.isFatFirst ? 'fat-first' : ''}">
+        <td>${r.fdtTray}</td>
+        <td>${r.fdtPort}</td>
+        <td>${r.line}</td>
+        <td>${r.capacity}</td>
+        <td>${r.tubeColour}</td>
+        <td>${r.coreNumber}</td>
+        <td>${r.fatId}</td>
+        <td><input type="number" value="${r.fatPort}" style="width:48px;padding:2px 4px;text-align:center;" onchange="parsedData.rows[${idx}].fatPort=Number(this.value)" /></td>
+        <td>${r.poleId}</td>
+        <td>${r.poleLat.toFixed(6)}</td>
+        <td>${r.poleLon.toFixed(6)}</td>
+        <td><strong>${r.homepassNumber}</strong></td>
+        <td>${r.latitude.toFixed(6)}</td>
+        <td>${r.longitude.toFixed(6)}</td>
+        <td><input type="text" value="${r.block}" placeholder="U/Q/R/T..." style="width:65px;padding:2px 4px;text-align:center;" onchange="parsedData.rows[${idx}].block=this.value" /></td>
+        <td>${r.street}</td>
+      </tr>
+    `).join('');
+
+    btnExport.disabled = parsedData.hpCount === 0;
+  }
+
+  btnExport.addEventListener('click', () => {
+    if (typeof XLSX === 'undefined') {
+      alert('Gagal membuat Excel: Library XLSX belum termuat. Pastikan perangkat terhubung ke internet lalu muat ulang halaman.');
+      return;
+    }
+
+    try {
+      const wb = XLSX.utils.book_new();
+      const wsData = [];
+
+      const r1 = new Array(56).fill(null); r1[0] = 'FIBER CORE ASSIGNMENT ';
+      const r2 = new Array(56).fill(null); r2[0] = 'Region'; r2[2] = `: ${document.getElementById('region').value.trim()}`; r2[11] = 'FDT TYPE'; r2[12] = ':'; r2[13] = ` ${parsedData.fdtType}`;
+      const r3 = new Array(56).fill(null); r3[0] = 'OLT / Feeder Line'; r3[2] = `: ${document.getElementById('oltCode').value.trim()}`; r3[11] = 'HP / Construction type'; r3[12] = ':'; r3[13] = `${parsedData.hpCount} HP /Aerial`;
+      const r4 = new Array(56).fill(null); r4[0] = 'Cluster Name'; r4[2] = `: ${parsedData.clusterName}`; r4[11] = 'Distance From OLT'; r4[12] = ':'; r4[13] = '-m';
+      const r5 = new Array(56).fill(null); r5[0] = 'FDT ID'; r5[2] = `: ${parsedData.fdtId}`; r5[11] = 'COORDINATE FDT'; r5[12] = ':'; r5[13] = ` ${parsedData.fdtLat.toFixed(6)}° ${parsedData.fdtLon.toFixed(6)}°`;
+
+      const r6 = [
+        'FDT Tray (Front)', 'FDT\nPort', 'Line', 'Capacity', 'Tube Colour', 'Core Number',
+        'FAT ID', 'FAT Port', 'Pole ID', 'Pole Latitude', 'Pole Longitude', 'FAT Address',
+        'Province', 'regency_city', 'district', 'subdistrict', 'postalcode', 'Roll_Out_ID',
+        'acquisition_class', 'acquisition_tier', 'competition', 'project_id', 'Area', 'Complex_name',
+        'Clustername', 'Commercial_name', 'Rw', 'Rt', 'address_prefix', 'street', 'address_suffix',
+        'sub_address_prefix', 'sub_address', 'sub_address_suffix', 'block', 'Homepass Number',
+        'dwelling_type', 'building_type', 'building_property_name', 'building_property_location',
+        'floor', 'unit', 'homepass_source', 'oltcode', 'fdtcode', 'fatcode', 'RFSDate',
+        'Latitude', 'Longitude', 'residential_service_ready', 'sme_service_ready',
+        'enterprise_service_ready', 'installation', 'availability', 'network_presence', 'wallplate_installation'
+      ];
+
+      const r7 = [
+        'mandatory', 'mandatory', 'mandatory', 'mandatory', 'mandatory', 'mandatory',
+        'mandatory', 'mandatory', 'mandatory', 'mandatory', 'mandatory', 'mandatory',
+        'mandatory', 'mandatory', 'mandatory', 'mandatory', 'mandatory', 'emr part',
+        'emr part', 'emr part', 'mandatory', 'emr part', 'mandatory', null,
+        'mandatory', 'emr part', 'mandatory', 'mandatory', 'emr part', null, null,
+        null, null, null, 'mandatory', 'mandatory',
+        'emr part', 'mandatory', 'mandatory', 'mandatory',
+        'mandatory', 'mandatory', 'emr part', 'mandatory', 'mandatory', 'mandatory', 'emr part',
+        'mandatory', 'mandatory', 'T', 'F',
+        'F', 'AE/UG/IB', 'T', 31, 'F'
+      ];
+
+      wsData.push(r1, r2, r3, r4, r5, r6, r7);
+
+      parsedData.rows.forEach(r => {
+        wsData.push([
+          r.fdtTray === '' ? null : r.fdtTray,
+          r.fdtPort === '' ? null : r.fdtPort,
+          r.line || null,
+          r.capacity || null,
+          r.tubeColour === '' ? null : r.tubeColour,
+          r.coreNumber === '' ? null : r.coreNumber,
+          r.fatId,
+          r.fatPort,
+          r.poleId,
+          r.poleLat,
+          r.poleLon,
+          r.fatAddress,
+          r.province,
+          r.regency_city,
+          r.district,
+          r.subdistrict,
+          r.postalcode,
+          null, null, null,
+          r.competition,
+          null,
+          r.Area,
+          null,
+          r.Clustername,
+          r.Commercial_name,
+          null, null,
+          r.address_prefix,
+          r.street,
+          null, null, null, null,
+          r.block || null,
+          r.homepassNumber,
+          r.dwelling_type,
+          null, null, null, null, null, null,
+          r.oltcode,
+          r.fdtcode,
+          r.fatcode,
+          null,
+          r.latitude,
+          r.longitude,
+          r.residential_service_ready,
+          r.sme_service_ready,
+          r.enterprise_service_ready,
+          r.installation,
+          r.availability,
+          r.network_presence,
+          r.wallplate_installation
+        ]);
+      });
+
+      const ws = XLSX.utils.aoa_to_sheet(wsData);
+      const lastRow = 7 + parsedData.rows.length;
+
+      // Freeze panes baris 1-7 dan kolom A-H (sel aktif I8)
+      ws['!freeze'] = { xSplit: 8, ySplit: 7, topLeftCell: 'I8', activePane: 'bottomRight', state: 'frozen' };
+
+      // AutoFilter pada baris header ke-6 (A6:BD<lastRow>)
+      ws['!autofilter'] = { ref: `A6:BD${lastRow}` };
+
+      const borderStyle = {
+        top: { style: 'thin', color: { rgb: 'BFBFBF' } },
+        bottom: { style: 'thin', color: { rgb: 'BFBFBF' } },
+        left: { style: 'thin', color: { rgb: 'BFBFBF' } },
+        right: { style: 'thin', color: { rgb: 'BFBFBF' } }
+      };
+
+      for (let c = 0; c < 56; c++) {
+        const cellR6 = XLSX.utils.encode_cell({ r: 5, c });
+        if (ws[cellR6]) {
+          ws[cellR6].s = {
+            fill: { fgColor: { rgb: '009900' } },
+            font: { name: 'Calibri', bold: true, color: { rgb: 'FFFFFF' }, sz: 10 },
+            alignment: { horizontal: 'center', vertical: 'center', wrapText: true },
+            border: borderStyle
+          };
+        }
+        const cellR7 = XLSX.utils.encode_cell({ r: 6, c });
+        if (ws[cellR7] && ws[cellR7].v !== null) {
+          ws[cellR7].s = {
+            fill: { fgColor: { rgb: 'FFFF00' } },
+            font: { name: 'Calibri', sz: 11 },
+            alignment: { horizontal: 'center', vertical: 'center' },
+            border: borderStyle
+          };
+        }
+      }
+
+      parsedData.rows.forEach((rowObj, idx) => {
+        const excelRowIdx = 7 + idx;
+        const fillObj = rowObj.isFatFirst
+          ? { fgColor: { rgb: 'D9E1F2' } }
+          : { fgColor: { rgb: 'FFFFFF' } };
+
+        for (let c = 0; c < 56; c++) {
+          const cellRef = XLSX.utils.encode_cell({ r: excelRowIdx, c });
+          if (!ws[cellRef]) ws[cellRef] = { t: 'z', v: null };
+          ws[cellRef].s = {
+            fill: fillObj,
+            font: { name: 'Calibri', sz: 11 },
+            alignment: { horizontal: 'center', vertical: 'center' },
+            border: borderStyle
+          };
+        }
+      });
+
+      ws['!cols'] = [
+        { wch: 10 }, { wch: 13 }, { wch: 12 }, { wch: 10 }, { wch: 11 }, { wch: 10 },
+        { wch: 22 }, { wch: 9 }, { wch: 24 }, { wch: 19 }, { wch: 19 }, { wch: 65 },
+        { wch: 22 }, { wch: 26 }, { wch: 32 }, { wch: 24 }, { wch: 12 }, { wch: 12 },
+        { wch: 16 }, { wch: 16 }, { wch: 14 }, { wch: 14 }, { wch: 18 }, { wch: 18 },
+        { wch: 32 }, { wch: 32 }, { wch: 10 }, { wch: 10 }, { wch: 16 }, { wch: 20 },
+        { wch: 16 }, { wch: 18 }, { wch: 16 }, { wch: 18 }, { wch: 10 }, { wch: 20 },
+        { wch: 15 }, { wch: 15 }, { wch: 22 }, { wch: 24 }, { wch: 10 }, { wch: 10 },
+        { wch: 16 }, { wch: 18 }, { wch: 16 }, { wch: 18 }, { wch: 14 }, { wch: 18 },
+        { wch: 18 }, { wch: 22 }, { wch: 18 }, { wch: 22 }, { wch: 14 }, { wch: 14 },
+        { wch: 18 }, { wch: 20 }
+      ];
+
+      XLSX.utils.book_append_sheet(wb, ws, 'Homepass Database - FDT 01');
+
+      const wbout = XLSX.write(wb, { bookType: 'xlsx', type: 'array' });
+      const blob = new Blob([wbout], { type: 'application/vnd.openxmlformats-officedocument.spreadsheetml.sheet' });
+      const url = URL.createObjectURL(blob);
+      const a = document.createElement('a');
+      a.href = url;
+      a.download = 'hpdb.xlsx';
+      document.body.appendChild(a);
+      a.click();
+      setTimeout(() => {
+        document.body.removeChild(a);
+        URL.revokeObjectURL(url);
+      }, 100);
+    } catch (err) {
+      alert('Terjadi kesalahan saat mengekspor file: ' + err.message);
+      console.error(err);
+    }
+  });
+</script>
+</body>
+</html>
+```[cite: 2]
